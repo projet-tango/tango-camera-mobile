@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TANGO family: ink and bone from the site, red kept for the live signal -->
+    <color name="ink">#141414</color>
+    <color name="ink_raised">#1F1E1C</color>
+    <color name="hair">#3A3936</color>
+    <color name="bone">#F3EFE6</color>
+    <color name="graphite">#A9A59C</color>
+    <color name="tango_red">#E63329</color>
+    <color name="ok">#5FBF7F</color>
+    <color name="warn">#E3A43B</color>
+    <color name="bad">#F0645A</color>
+    <color name="launcher_bg">#E63329</color>
+</resources>

@@ -19,14 +19,15 @@ the same job from Safari.
 
 ## Quick start
 
-1. **Middleware**: in the web UI, open *Camera & detection* and click **Use a phone as camera**
+1. **Middleware**: in the web UI, open the *Camera* panel (left rail) and click **Use a phone as camera**
    (or start it with `python -m tango_mw run --camera mobile`). The *Phone as camera* card shows a
    6-digit **pairing code** and a **QR code**.
    On Windows, allow Python through the firewall on *private* networks the first time
    (ports 47800 TCP+UDP and 47801 TCP).
 2. **Android**: install the APK (see below), open **Tango Camera**, allow the camera and notifications.
-   The app finds the middleware by itself; type the 6-digit code (or tap *Scan QR code*) once.
-   That's it: the code is remembered, and streaming resumes on its own from then on.
+   The app finds the middleware by itself; tap *Scan the QR code* (or type the 6-digit code: it applies itself, no Save button) once.
+   That's it: the code is remembered, the pairing form folds into one line once connected, and streaming
+   resumes on its own from then on.
 3. **iPhone**: scan the QR code with the Camera app, accept the self-signed certificate
    (*Show details → visit this website*), then tap **Start camera**. Add the page to the home screen
    (*Share → Add to Home Screen*) and use *Guided Access* to keep it in front.
@@ -52,16 +53,16 @@ for a lab tool; set up a real signing configuration before any store upload.
 ## Auto-start after a reboot
 
 The app restarts streaming by itself when it is launched, after an update, and after a reboot,
-unless *Stop* was pressed. Android forbids background apps from opening the camera, so at boot:
+unless *Stop the camera* was pressed. Android forbids background apps from opening the camera, so at boot:
 
 - **Android ≤ 9**: the service starts directly.
-- **Android 10+**: tap *Allow opening at boot ("display over other apps")* in the app (shown when missing);
+- **Android 10+**: tap *Allow reopening at boot* in the app (shown, with an ochre mark, only when missing);
   the app then opens itself at boot, above the lock screen, starts streaming and lets the screen turn off.
   Without it, a notification "Tap to restart the camera" appears instead.
-- **Dedicated phone (most robust)**: tick *Home screen mode* and choose Tango Camera as the home app.
+- **Dedicated phone (most robust)**: open the *Dedicated phone* fold and tick *Home screen mode* and choose Tango Camera as the home app.
   Android then opens it at every boot, with nothing to grant. Untick it to get the normal launcher back.
 
-Also tap *Disable battery optimization* (shown when needed). Some vendors (Xiaomi, Huawei, Samsung…)
+Also tap *Allow running in the background* (shown when battery optimisation is on). Some vendors (Xiaomi, Huawei, Samsung…)
 add their own "autostart" / "sleeping apps" lists: allow Tango Camera there too.
 
 ## Settings
@@ -80,8 +81,9 @@ All camera settings are driven by the middleware and pushed live to the phone (n
 | `port` / `https_port` | 47800 / 47801 | app + discovery / web page |
 | `require_code` | true | pairing code required |
 
-On the phone itself: the pairing code, an optional fixed server (`host:port`, empty = automatic discovery),
-auto-start options, and a low-rate preview of what is sent.
+On the phone itself (one screen): a low-rate preview of what is sent with a LIVE chip, the state in one sentence,
+one Start/Stop button, the pairing code (or QR scan) with an optional fixed server (`host:port`, empty =
+automatic discovery) behind *Middleware not found on its own?*, and the auto-start options under *Dedicated phone*.
 
 ## Exposure cap (motion blur)
 
