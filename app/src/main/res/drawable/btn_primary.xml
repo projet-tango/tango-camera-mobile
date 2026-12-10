@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33141414">
+    <item><selector>
+        <item android:state_enabled="false"><shape><solid android:color="@color/hair" /><corners android:radius="4dp" /></shape></item>
+        <item><shape><solid android:color="@color/bone" /><corners android:radius="4dp" /></shape></item>
+    </selector></item>
+</ripple>

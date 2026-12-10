@@ -6,16 +6,18 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.text.Editable
+import android.text.TextWatcher
 import android.provider.Settings
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -31,13 +33,22 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var state: TextView
     private lateinit var detail: TextView
+    private lateinit var dot: View
     private lateinit var preview: ImageView
+    private lateinit var previewEmpty: TextView
+    private lateinit var live: TextView
     private lateinit var code: EditText
     private lateinit var server: EditText
     private lateinit var startStop: Button
-    private lateinit var overlayBtn: Button
-    private lateinit var batteryBtn: Button
+    private lateinit var pairedRow: View
+    private lateinit var pairedText: TextView
+    private lateinit var pairForm: View
+    private lateinit var overlayBtn: View
+    private lateinit var batteryBtn: View
     private var lastPreview: ByteArray? = null
+    /** The pairing form stays open while the user is changing it, even once connected. */
+    private var editingPairing = false
+    private var wasConnected = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,22 +63,60 @@ class MainActivity : Activity() {
         prefs = Prefs(this)
         state = findViewById(R.id.state)
         detail = findViewById(R.id.detail)
+        dot = findViewById(R.id.dot)
         preview = findViewById(R.id.preview)
+        previewEmpty = findViewById(R.id.previewEmpty)
+        live = findViewById(R.id.live)
         code = findViewById(R.id.code)
         server = findViewById(R.id.server)
         startStop = findViewById(R.id.startStop)
+        pairedRow = findViewById(R.id.pairedRow)
+        pairedText = findViewById(R.id.pairedText)
+        pairForm = findViewById(R.id.pairForm)
         overlayBtn = findViewById(R.id.overlayPermission)
         batteryBtn = findViewById(R.id.batteryOptim)
 
         code.setText(prefs.code)
         server.setText(prefs.server)
-        code.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { saveConnectionFields(); false } else false }
-        findViewById<Button>(R.id.save).setOnClickListener { saveConnectionFields() }
+        if (prefs.server.isNotEmpty()) server.visibility = View.VISIBLE
+        editingPairing = prefs.code.isEmpty()
+
+        // No Save button: a full code applies itself; Done or leaving a field applies it too.
+        code.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                val t = e?.toString()?.trim() ?: ""
+                if (t.length == CODE_LENGTH && t != prefs.code) applyConnectionFields()
+            }
+        })
+        val applyOnDone = TextView.OnEditorActionListener { v, id, _ ->
+            if (id == EditorInfo.IME_ACTION_DONE) { applyConnectionFields(); hideKeyboard(v) }
+            false
+        }
+        code.setOnEditorActionListener(applyOnDone)
+        server.setOnEditorActionListener(applyOnDone)
+        val applyOnLeave = View.OnFocusChangeListener { _, has -> if (!has) applyConnectionFields() }
+        code.onFocusChangeListener = applyOnLeave
+        server.onFocusChangeListener = applyOnLeave
+
         findViewById<Button>(R.id.scan).setOnClickListener { scanQr() }
+        findViewById<View>(R.id.advancedToggle).setOnClickListener {
+            server.visibility = View.VISIBLE
+            server.requestFocus()
+        }
+        pairedRow.setOnClickListener { editingPairing = true; render() }
         startStop.setOnClickListener {
             if (StreamService.status.running) StreamService.stop(this) else ensurePermissionsThenStart()
         }
 
+        val dedicated = findViewById<View>(R.id.dedicated)
+        val chevron = findViewById<View>(R.id.dedicatedChevron)
+        findViewById<View>(R.id.dedicatedToggle).setOnClickListener {
+            val open = dedicated.visibility != View.VISIBLE
+            dedicated.visibility = if (open) View.VISIBLE else View.GONE
+            chevron.animate().rotation(if (open) 90f else 0f).setDuration(150).start()
+        }
         findViewById<CheckBox>(R.id.bootStart).apply {
             isChecked = prefs.startOnBoot
             setOnCheckedChangeListener { _, c -> prefs.startOnBoot = c }
@@ -119,39 +168,77 @@ class MainActivity : Activity() {
 
     private fun render() {
         val s = StreamService.status
+        val streaming = s.running && s.state == Connection.State.CONNECTED && s.cameraError == null
         startStop.text = getString(if (s.running) R.string.stop else R.string.start)
-        val (text, color) = when {
-            !s.running -> getString(R.string.state_stopped) to Color.GRAY
-            s.cameraError != null -> getString(R.string.state_camera_error, s.cameraError) to Color.rgb(0xF0, 0x64, 0x64)
-            s.state == Connection.State.CONNECTED -> getString(R.string.state_connected, s.message) to Color.rgb(0x3C, 0xCB, 0x7F)
-            s.state == Connection.State.BAD_CODE -> getString(R.string.state_bad_code) to Color.rgb(0xF0, 0x64, 0x64)
-            s.state == Connection.State.BUSY -> getString(R.string.state_busy) to Color.rgb(0xE6, 0xA2, 0x3C)
-            s.state == Connection.State.CONNECTING -> getString(R.string.state_connecting, s.message) to Color.rgb(0xE6, 0xA2, 0x3C)
-            else -> getString(R.string.state_searching) to Color.rgb(0xE6, 0xA2, 0x3C)
+        if (startStop.tag != s.running) {  // restyle only on change, so the ripple is not reset every refresh
+            startStop.tag = s.running
+            startStop.setBackgroundResource(if (s.running) R.drawable.btn_outline else R.drawable.btn_primary)
+            startStop.setTextColor(getColor(if (s.running) R.color.bone else R.color.ink))
         }
-        state.text = text
-        state.setTextColor(color)
-        detail.text = if (s.running && s.width > 0) getString(R.string.detail_stream, s.width, s.height, s.fps) else ""
-        if (s.state == Connection.State.BAD_CODE && !code.hasFocus()) code.error = getString(R.string.enter_code)
 
+        val where = s.message.ifEmpty { prefs.lastServer }
+        val (title, sub, color) = when {
+            !s.running -> Triple(getString(R.string.state_stopped), getString(R.string.detail_stopped), R.color.graphite)
+            s.cameraError != null -> Triple(getString(R.string.state_camera_error), s.cameraError, R.color.bad)
+            s.state == Connection.State.CONNECTED -> Triple(getString(R.string.state_connected), getString(R.string.detail_connected, where), R.color.ok)
+            s.state == Connection.State.BAD_CODE -> Triple(getString(R.string.state_bad_code), getString(R.string.detail_bad_code), R.color.bad)
+            s.state == Connection.State.BUSY -> Triple(getString(R.string.state_busy), getString(R.string.detail_busy), R.color.warn)
+            s.state == Connection.State.CONNECTING -> Triple(getString(R.string.state_connecting, where), "", R.color.warn)
+            else -> Triple(getString(R.string.state_searching), getString(R.string.detail_searching), R.color.warn)
+        }
+        state.text = title
+        detail.text = sub
+        detail.visibility = if (sub.isNullOrEmpty()) View.GONE else View.VISIBLE
+        dot.background.mutate().setTint(getColor(color))
+
+        // preview: only while the camera runs, so a stale frame never passes for a live one
         val jpeg = StreamService.lastJpeg
-        if (jpeg != null && jpeg !== lastPreview) {
+        if (s.running && jpeg != null && jpeg !== lastPreview) {
             lastPreview = jpeg
             val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
             BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, opts)?.let { preview.setImageBitmap(it) }
         }
-        val needOverlay = Build.VERSION.SDK_INT >= 29 && !Settings.canDrawOverlays(this)
+        val showImage = s.running && lastPreview != null
+        preview.visibility = if (showImage) View.VISIBLE else View.INVISIBLE
+        previewEmpty.visibility = if (showImage) View.GONE else View.VISIBLE
+        live.visibility = if (streaming && s.width > 0) View.VISIBLE else View.GONE
+        if (streaming) live.text = getString(R.string.live_chip, s.width, s.height, s.fps)
+
+        // pairing: a summary line once it works, the form when it is missing, wrong or being changed
+        val badCode = s.running && s.state == Connection.State.BAD_CODE
+        if (badCode) editingPairing = true
+        // the moment pairing starts working, fold the form (unless the user is typing in it)
+        val connected = s.state == Connection.State.CONNECTED
+        if (connected && !wasConnected && prefs.code.isNotEmpty() && !code.hasFocus() && !server.hasFocus()) editingPairing = false
+        wasConnected = connected
+        val showForm = editingPairing || prefs.code.isEmpty()
+        pairForm.visibility = if (showForm) View.VISIBLE else View.GONE
+        pairedRow.visibility = if (showForm) View.GONE else View.VISIBLE
+        pairedText.text = if (prefs.server.isNotEmpty() || prefs.lastServer.isNotEmpty())
+            getString(R.string.paired_summary, prefs.server.ifEmpty { prefs.lastServer })
+        else getString(R.string.paired_auto)
+        code.error = if (badCode && !code.hasFocus()) getString(R.string.state_bad_code) else null
+
+        val needOverlay = prefs.startOnBoot && Build.VERSION.SDK_INT >= 29 && !Settings.canDrawOverlays(this)
         overlayBtn.visibility = if (needOverlay) View.VISIBLE else View.GONE
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         batteryBtn.visibility = if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
     }
 
-    private fun saveConnectionFields() {
-        prefs.code = code.text.toString()
-        prefs.server = server.text.toString()
+    private fun applyConnectionFields() {
+        val c = code.text.toString().trim()
+        val srv = server.text.toString().trim()
+        if (c == prefs.code && srv == prefs.server) return
+        prefs.code = c
+        prefs.server = srv
         code.error = null
         if (StreamService.status.running) StreamService.start(this)  // wakes the connection up
         else ensurePermissionsThenStart()
+    }
+
+    private fun hideKeyboard(v: View) {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+        v.clearFocus()
     }
 
     private fun applyPairingLink(raw: String) {
@@ -160,7 +247,8 @@ class MainActivity : Activity() {
         }
         server.setText(srv)
         if (c.isNotEmpty()) code.setText(c)
-        saveConnectionFields()
+        applyConnectionFields()
+        editingPairing = false
         Toast.makeText(this, getString(R.string.paired_with, srv), Toast.LENGTH_SHORT).show()
     }
 
@@ -212,5 +300,6 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_FROM_BOOT = "from_boot"
         private const val REQ_PERMS = 1
+        private const val CODE_LENGTH = 6
     }
 }
