@@ -77,6 +77,7 @@ All camera settings are driven by the middleware and pushed live to the phone (n
 | `focus` | `auto` | `infinity` locks focus (no autofocus "pumping") |
 | `exposure_compensation` | 0 | steps, phone dependent |
 | `torch` | false | flash always on |
+| `zoom` | 1.0 | camera zoom (1 = widest), clamped to the lens range |
 | `max_exposure_ms` | empty | cap the exposure time to limit motion blur, see below |
 | `port` / `https_port` | 47800 / 47801 | app + discovery / web page |
 | `require_code` | true | pairing code required |

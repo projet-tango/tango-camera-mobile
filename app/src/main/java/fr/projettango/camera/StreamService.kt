@@ -266,6 +266,9 @@ class StreamService : LifecycleService() {
                 }
                 camera?.let { cam ->
                     if (cam.cameraInfo.hasFlashUnit()) cam.cameraControl.enableTorch(s.torch)
+                    // zoom: makes the tags larger in the image; CameraX may switch to a tele lens on its own
+                    val z = cam.cameraInfo.zoomState.value
+                    cam.cameraControl.setZoomRatio(z?.let { s.zoom.toFloat().coerceIn(it.minZoomRatio, it.maxZoomRatio) } ?: s.zoom.toFloat())
                     val range = cam.cameraInfo.exposureState.exposureCompensationRange
                     if (cam.cameraInfo.exposureState.isExposureCompensationSupported) {
                         cam.cameraControl.setExposureCompensationIndex(s.exposureCompensation.coerceIn(range.lower, range.upper))

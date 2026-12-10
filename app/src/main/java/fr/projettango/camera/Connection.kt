@@ -41,6 +41,8 @@ data class RemoteSettings(
     val exposureCompensation: Int = 0,
     val torch: Boolean = false,
     val maxExposureMs: Double? = null,
+    /** 1 = widest; clamped to the lens' range when applied. */
+    val zoom: Double = 1.0,
 ) {
     companion object {
         fun from(j: JSONObject, cur: RemoteSettings) = RemoteSettings(
@@ -54,6 +56,7 @@ data class RemoteSettings(
             torch = j.optBoolean("torch", cur.torch),
             maxExposureMs = if (!j.has("max_exposure_ms")) cur.maxExposureMs
                             else if (j.isNull("max_exposure_ms")) null else j.optDouble("max_exposure_ms"),
+            zoom = j.optDouble("zoom", cur.zoom).takeIf { !it.isNaN() && it > 0 } ?: cur.zoom,
         )
     }
 }
